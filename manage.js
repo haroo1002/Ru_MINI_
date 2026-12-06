@@ -5,6 +5,7 @@ const dialog = byId('manageDialog');
 const login = byId('manageLogin');
 const controls = byId('manageControls');
 const photoForm = byId('managePhoto');
+const deleteForm = byId('manageDelete');
 const openButton = byId('manageOpen');
 const logout = byId('manageLogout');
 const status = byId('manageStatus');
@@ -46,31 +47,43 @@ async function fetchRows(table, columns) {
 }
 
 async function refreshContent() {
-  const [characters, photos] = await Promise.all([
+  const [characters, photos, removed] = await Promise.all([
     fetchRows('oc_managed_characters', 'id,name,english_name,description'),
-    fetchRows('oc_managed_photos', 'character_id,object_path,caption')
+    fetchRows('oc_managed_photos', 'character_id,object_path,caption,kind'),
+    fetchRows('oc_removed_characters', 'id')
   ]);
   const gallery = new Map();
+  const covers = new Map();
   for (const photo of photos) {
+    const id = photo.character_id;
     const image = client.storage.from(bucket).getPublicUrl(photo.object_path).data.publicUrl;
-    if (!gallery.has(photo.character_id)) gallery.set(photo.character_id, []);
-    gallery.get(photo.character_id).push({ image, caption: photo.caption });
+    if (photo.kind === 'cover') {
+      covers.set(id, image);
+    } else {
+      if (!gallery.has(id)) gallery.set(id, []);
+      gallery.get(id).push({ image, caption: photo.caption });
+    }
   }
+  window.removedCharacters = new Set(removed.map((row) => row.id));
   window.managedPhotos = gallery;
-  window.addManagedCharacters(characters.map((row) => {
+  for (const row of characters) {
     const id = 'db-' + row.id;
-    const cover = gallery.get(id)?.[0]?.image;
-    return {
-      id, name: row.name, en: row.english_name, desc: row.description,
-      thumb: cover, standing: cover ? [{ image: cover }] : []
-    };
-  }));
-  const list = window.SITE.oc.list;
-  const select = photoForm.elements.character;
-  const selected = select.value;
-  select.replaceChildren(...list.map((character, index) =>
-    new Option(character.name, character.id || 'oc' + index)));
-  if (Array.from(select.options).some((option) => option.value === selected)) select.value = selected;
+    if (!covers.has(id) && gallery.has(id)) covers.set(id, gallery.get(id)[0].image);
+  }
+  window.managedCovers = covers;
+  window.addManagedCharacters(characters.map((row) => ({
+    id: 'db-' + row.id, name: row.name, en: row.english_name, desc: row.description, standing: []
+  })));
+  const options = window.SITE.oc.list.map((character, index) => ({
+    name: character.name, id: character.id || 'oc' + index
+  })).filter(({ id }) => !window.removedCharacters.has(id));
+  for (const form of [photoForm, deleteForm]) {
+    const select = form.elements.character;
+    const selected = select.value;
+    select.replaceChildren(new Option('인물을 선택해 주세요', ''), ...options.map(({ name, id }) =>
+      new Option(name, id)));
+    if (options.some(({ id }) => id === selected)) select.value = selected;
+  }
   window.dispatchEvent(new Event('managed-content-loaded'));
 }
 
@@ -114,8 +127,7 @@ function handleForm(form, action, failure) {
     button.disabled = true;
     message('');
     try {
-      await action(new FormData(form));
-      form.reset();
+      if (await action(new FormData(form)) !== false) form.reset();
     } catch (error) {
       console.error(error);
       message(error.userMessage || failure);
@@ -184,6 +196,16 @@ async function initialize() {
     await afterSave('인물을 저장했습니다.');
   }, '인물 저장에 실패했습니다.');
 
+  handleForm(deleteForm, async (fields) => {
+    if (!adminId) throw inputError('관리자로 로그인해 주세요.');
+    const id = fields.get('character');
+    const name = deleteForm.elements.character.selectedOptions[0]?.textContent;
+    if (!window.confirm(name + ' 인물을 사이트에서 삭제할까요?')) return false;
+    const { error } = await client.from('oc_removed_characters').insert({ id });
+    if (error && error.code !== '23505') throw error;
+    await afterSave('인물을 사이트에서 삭제했습니다.');
+  }, '인물 삭제에 실패했습니다.');
+
   handleForm(photoForm, async (fields) => {
     if (!adminId) throw inputError('관리자로 로그인해 주세요.');
     const file = fields.get('photo');
@@ -195,7 +217,8 @@ async function initialize() {
     const storage = client.storage.from(bucket);
     result(await storage.upload(path, file, { contentType: file.type }));
     const { error } = await client.from('oc_managed_photos').insert({
-      character_id: fields.get('character'), object_path: path, caption: fields.get('caption').trim()
+      character_id: fields.get('character'), object_path: path,
+      caption: fields.get('caption').trim(), kind: fields.get('kind')
     });
     if (error) {
       // Delete only after confirming an ambiguous response did not already save the row.
@@ -207,7 +230,7 @@ async function initialize() {
         throw error;
       }
     }
-    await afterSave('사진을 추가했습니다.');
+    await afterSave(fields.get('kind') === 'cover' ? '대표사진을 설정했습니다.' : '갤러리 사진을 추가했습니다.');
   }, '사진 등록에 실패했습니다.');
 
   await refreshContent();
