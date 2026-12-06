@@ -1,7 +1,6 @@
 import { projectUrl, publishableKey } from './supabase-config.js';
 
 const byId = (id) => document.getElementById(id);
-const dialog = byId('manageDialog');
 const login = byId('manageLogin');
 const controls = byId('manageControls');
 const photoForm = byId('managePhoto');
@@ -24,11 +23,6 @@ function configured() {
     publishableKey.startsWith('sb_publishable_') &&
     !publishableKey.endsWith('REPLACE_ME');
 }
-
-openButton.onclick = () => {
-  dialog.showModal();
-};
-byId('manageClose').onclick = () => dialog.close();
 
 function result(response) {
   if (response.error) throw response.error;
