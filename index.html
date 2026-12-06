@@ -12,6 +12,21 @@
 
 <!-- 내용 데이터 (수정은 data.js 에서) -->
 <script src="data.js"></script>
+<style>
+#manageOpen {
+  position: fixed;
+  top: max(.75rem, env(safe-area-inset-top));
+  right: max(.75rem, env(safe-area-inset-right));
+  z-index: 300;
+  margin: 0;
+  padding: .5rem .75rem;
+  border: 1px solid #777;
+  border-radius: .35rem;
+  background: #fff;
+  color: #242124;
+  cursor: pointer;
+}
+</style>
 </head>
 <body>
 
@@ -38,7 +53,6 @@
           <!-- 오른쪽 : 메뉴 -->
           <nav class="col col-right">
             <ul class="menu" id="menu"></ul>
-            <button type="button" id="manageOpen" class="manage-open">관리자 로그인</button>
           </nav>
 
   </section>
@@ -1302,8 +1316,4 @@ function buildTimeline(tab) {
   var stage = el('div', 'tl-stage');
   var btns = [];
   lines.forEach(function (line, i) {
-    var b = el('button', 'tl-switch-btn', line.name || ('Timeline ' + (i + 1)));
-    b.onclick = function () { if (!b.classList.contains('is-active')) draw(i, true); };
-    btns.push(b); sw.appendChild(b);
-  });
-  if (lines.length > 1) wrap.ap... (44KB 남음)
+    var b = el('button', 'tl-swi... (45KB 남음)
